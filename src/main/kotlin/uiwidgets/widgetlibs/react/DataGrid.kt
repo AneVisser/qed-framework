@@ -20,6 +20,12 @@ import qed.uiwidgets.widgetlibs.base.ITable
  * column reordering, which row and column numbers don't. (Not a Java Pattern.quote regex in
  * setHasText: Playwright runs filter patterns as JavaScript regexes, which don't know \Q...\E.)
  *
+ * Test ids per column or per cell: the Livestock grids give each column one fixed id
+ * ("admin-invitations-cell-email"); Lukra's supplements grid gives each cell its own id with the
+ * row's id in it ("supplement-code-17"). A test id ending in `*` matches by prefix
+ * ("supplement-code-*" → [data-testid^='supplement-code-']), in every method that takes one
+ * (2026-11-26).
+ *
  * Editing (the frontends' convention, claude/shared-grid-lukra-ui.md): a cell shows text until
  * it's opened (double-click); the editor then appears inside the cell with the SAME
  * data-testid. So: dblclick the cell, fill the editor, press Enter (editCell).
@@ -128,10 +134,17 @@ class DataGrid(
 
     // ── By content: a key cell's test id plus its exact text ─────────────────
 
-    /** Selector of the cell with test id [cellTestId] whose text is exactly [text] */
+    /**
+     * Attribute selector for a test id: exact, or by prefix when it ends in `*`
+     * ("supplement-code-*" → [data-testid^='supplement-code-'])
+     */
+    fun testIdSelector(testId: String): String =
+        if (testId.endsWith("*")) "[data-testid^='${testId.dropLast(1)}']" else "[data-testid='$testId']"
+
+    /** Selector of the cell with test id [cellTestId] (exact, or a prefix ending in `*`) whose text is exactly [text] */
     fun cellSelector(cellTestId: String, text: String): String {
         val escaped = text.replace("\\", "\\\\").replace("\"", "\\\"")
-        return "[data-testid='$cellTestId']:text-is(\"$escaped\")"
+        return "${testIdSelector(cellTestId)}:text-is(\"$escaped\")"
     }
 
     /**
@@ -151,11 +164,11 @@ class DataGrid(
 
     /** Number of data rows, counted by a column every row has ([keyCellTestId]) */
     fun rowCount(keyCellTestId: String): Int =
-        if (isShown) grid.locator("[data-testid='$keyCellTestId']").count() else 0
+        if (isShown) grid.locator(testIdSelector(keyCellTestId)).count() else 0
 
     /** The text of the [cellTestId] cell in the row found by its key cell */
     fun cellText(keyCellTestId: String, keyText: String, cellTestId: String): String =
-        row(keyCellTestId, keyText).locator("[data-testid='$cellTestId']").first().innerText().trim()
+        row(keyCellTestId, keyText).locator(testIdSelector(cellTestId)).first().innerText().trim()
 
     /**
      * Like [cellText], but waits (up to [timeoutMs]) until the text is [expected], for cells that
@@ -185,8 +198,9 @@ class DataGrid(
      */
     fun editCell(keyCellTestId: String, keyText: String, cellTestId: String, value: String) {
         val row = row(keyCellTestId, keyText)
-        row.locator("[data-testid='$cellTestId']").first().dblclick()
-        val editor = row.locator("input[data-testid='$cellTestId'], textarea[data-testid='$cellTestId']").first()
+        val id = testIdSelector(cellTestId)
+        row.locator(id).first().dblclick()
+        val editor = row.locator("input$id, textarea$id").first()
         editor.fill(value)
         editor.press("Enter")
     }
