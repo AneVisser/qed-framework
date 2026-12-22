@@ -166,8 +166,27 @@ class DataGrid(
     fun rowCount(keyCellTestId: String): Int =
         if (isShown) grid.locator(testIdSelector(keyCellTestId)).count() else 0
 
-    /** The text of the [cellTestId] cell in the row found by its key cell */
-    fun cellText(keyCellTestId: String, keyText: String, cellTestId: String): String =
+    /**
+     * The text of the [cellTestId] cell in the row found by its key cell.
+     *
+     * Waits (up to [waitForTextMs]) until the cell has text (2026-12-23): [hasRow] finds the key text as
+     * soon as it is in the page, while the text read here is what the browser displays, which can come
+     * a moment later. Read straight after hasRow, a cell then came back as "" now and then (several
+     * Livestock UI tests). A cell that is really empty is returned as "" after the wait: pass 0 to
+     * read it at once.
+     */
+    fun cellText(keyCellTestId: String, keyText: String, cellTestId: String, waitForTextMs: Long = 3_000): String {
+        val deadline = System.currentTimeMillis() + waitForTextMs
+        var text = cellTextNow(keyCellTestId, keyText, cellTestId)
+        while (text.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100)
+            text = cellTextNow(keyCellTestId, keyText, cellTestId)
+        }
+        return text
+    }
+
+    /** The cell's text as it is displayed now */
+    private fun cellTextNow(keyCellTestId: String, keyText: String, cellTestId: String): String =
         row(keyCellTestId, keyText).locator(testIdSelector(cellTestId)).first().innerText().trim()
 
     /**
@@ -180,10 +199,11 @@ class DataGrid(
         timeoutMs: Long = 10_000
     ): String {
         val deadline = System.currentTimeMillis() + timeoutMs
-        var text = cellText(keyCellTestId, keyText, cellTestId)
+        // cellTextNow: this loop does the waiting, also for a cell that is to become empty
+        var text = cellTextNow(keyCellTestId, keyText, cellTestId)
         while (text != expected && System.currentTimeMillis() < deadline) {
             Thread.sleep(100)
-            text = cellText(keyCellTestId, keyText, cellTestId)
+            text = cellTextNow(keyCellTestId, keyText, cellTestId)
         }
         return text
     }
